@@ -288,7 +288,7 @@ cursos.forEach((c,i)=>{
   c.prop=c.rag_propuesta||{}; c.cod=c.codigo; c.ra=c.ra||[]; c.ra_actuales=c.ra_actuales||[]; c.linea=null;
   if(GENERICAS.includes(c.codigo))c.base={nombre:c.nombre,creditos:c.creditos,rag:c.rag,ra:c.ra,ra_actuales:c.ra_actuales};
   c.r=Math.min(30,7+3*c.creditos);
-  c.R=c.nodo?Math.max(c.r*1.45,20):c.r;
+  c.R=c.nodo?Math.max(c.r*1.75,25):c.r;
   c.padres=c.prerequisitos.map(k=>byId.get(k)).filter(Boolean);
   c.hijos=[];
   c.color=COMPBY[c.componente].color;
