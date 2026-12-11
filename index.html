@@ -26,6 +26,12 @@ body{
 }
 body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:1;
   background:radial-gradient(ellipse at 50% 45%,transparent 60%,rgba(120,160,200,.12) 100%)}
+#btnVid{margin-left:auto;font-weight:700;color:#0b4f8a}
+#vidm{position:fixed;inset:0;z-index:50;background:rgba(10,25,45,.72);display:flex;align-items:center;justify-content:center}
+#vidm[hidden]{display:none}
+#vidm .box{position:relative;width:min(92vw,calc(86vh*16/9));background:#fff;border:2px solid #1f4fa8;border-radius:8px;padding:8px;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+#vidm video{width:100%;display:block;border-radius:4px;background:#000}
+#vidm .close{position:absolute;top:-14px;right:-14px}
 header{padding:5px 16px 3px;position:relative;z-index:3;display:flex;align-items:center;gap:4px 14px;flex-wrap:wrap}
 h1{margin:0;font-size:17px;letter-spacing:.02em;font-weight:700}
 h1 .tag{font:600 11px var(--mono);color:var(--cy);border:1px solid var(--line2);padding:1px 6px;margin-right:10px;vertical-align:3px;letter-spacing:.08em}
@@ -196,6 +202,7 @@ svg.zoomed .code{opacity:1}
 <header>
   <h1>INGENIERÍA AMBIENTAL - Pensum 1323</h1>
   <div class="sub">Cursos, prerrequisitos y su aporte a los 8 RAG · Los NODO son los puntos de control donde se evalúa cada RAG</div>
+<button class="btn" id="btnVid" type="button" title="Ver el video tutorial (3:30 min)">&#9654; Video tutorial</button>
 </header>
 <div id="bar">
   <div class="grp" id="chips" role="group" aria-label="Ver un RAG, su NODO y los cursos que aportan"><span class="lbl">RAG y su NODO</span></div>
@@ -832,7 +839,13 @@ nodeG.on('pointerenter',(e,d)=>{S.hover=d;render();if(d!==S.sel)showTip(d);else 
   .on('focus',(e,d)=>{S.hover=d;render();if(d!==S.sel)showTip(d);})
   .on('blur',()=>{S.hover=null;leaveTip();render();});
 svg.on('click',e=>{if(e.target.closest&&e.target.closest('g.node'))return;if(S.nodo){exitNodo();return;}if(S.sel){S.sel=null;updatePanel();render();edgeLabels(null);}});
-document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(S.nodo)exitNodo();else if(S.sel){S.sel=null;updatePanel();render();edgeLabels(null);}});
+const vidm=document.createElement('div');vidm.id='vidm';vidm.hidden=true;vidm.setAttribute('role','dialog');vidm.setAttribute('aria-label','Video tutorial del mapa');
+vidm.innerHTML='<div class="box"><button class="close" type="button" aria-label="Cerrar video">×</button><video controls preload="none" playsinline></video></div>';
+document.body.appendChild(vidm);const vidEl=vidm.querySelector('video');
+const closeVid=()=>{vidEl.pause();vidm.hidden=true;document.getElementById('btnVid').focus();};
+document.getElementById('btnVid').onclick=()=>{if(!vidEl.src)vidEl.src='https://profejuanito.github.io/pensum-1323/tutorial.mp4';vidm.hidden=false;vidEl.play().catch(()=>{});vidm.querySelector('.close').focus();};
+vidm.querySelector('.close').onclick=closeVid;vidm.addEventListener('click',e=>{if(e.target===vidm)closeVid();});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!vidm.hidden){closeVid();e.stopImmediatePropagation();return;}if(S.nodo)exitNodo();else if(S.sel){S.sel=null;updatePanel();render();edgeLabels(null);}});
 
 /* ---------- partículas ---------- */
 const parts=[];const MAXP=40;let running=false,last=0,acc=0,introDone=false;
