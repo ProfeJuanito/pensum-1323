@@ -137,6 +137,11 @@ select{font:inherit;padding:3px 6px;max-width:230px;cursor:pointer}
 .ra .bl{font:600 10px var(--mono);color:var(--mut)}
 .ra .rg{font:700 9.5px var(--mono);color:var(--c);border:1px solid var(--c);padding:0 3px;margin-left:2px}
 .ra.act .rn{width:20px}
+.pte{border-left:3px solid var(--c);padding:3px 0 3px 8px;margin:5px 0}
+.pte .chip{margin:0 6px 2px 0;padding:1px 7px;font-size:11px}
+.pte ul{margin:3px 0 0;padding:0;list-style:none}
+.pte li{font-size:11.5px;line-height:1.35;padding:2px 0;cursor:help}
+.pte li b{font:700 10.5px var(--mono);color:var(--c)}
 .rah{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:9px}
 .rah .sec{margin-top:0}
 .card ul{margin:3px 0 0;padding-left:16px}
@@ -648,6 +653,61 @@ function showTip(c){
 const hideTip=()=>{clearTimeout(prevT);prevC=null;prevbox.hidden=true;prevbox.innerHTML='';};
 const leaveTip=()=>{clearTimeout(prevT);prevT=setTimeout(hideTip,120);};
 
+/* ---------- puentes entre RAG ----------
+   Un puente es un RA del NODO de un RAG que también trabaja otro RAG. Va del NODO de menor nivel al de mayor:
+   si el NODO temprano lleva la etiqueta del posterior, lo anticipa; si el posterior lleva la del temprano, lo retoma.
+   Si dos NODOS solo se unen por la cadena de prerrequisitos, es orden de la malla, no transferencia. */
+const NODOF=g=>byId.get(DATA.rag[g].nodo);
+const ancNodo=new Map();
+function ancestros(c){
+  if(ancNodo.has(c.codigo))return ancNodo.get(c.codigo);
+  const s=new Set(),st=[...c.prerequisitos];
+  while(st.length){const k=st.pop();if(s.has(k))continue;s.add(k);const p=byId.get(k);if(p)st.push(...p.prerequisitos);}
+  ancNodo.set(c.codigo,s);return s;
+}
+const PUENTES=(()=>{const out=[];
+  for(const a of RAGS)for(const b of RAGS){if(a===b)continue;
+    const na=NODOF(a),nb=NODOF(b);if(!na||!nb)continue;
+    // RA de NODO(b) que llevan la etiqueta de a
+    const ras=(nb.ra||[]).filter(r=>(r.rag||[]).includes(a));
+    if(!ras.length)continue;
+    out.push({en:b,etq:a,ras,desde:na.nivel<nb.nivel?a:(na.nivel>nb.nivel?b:null),hacia:na.nivel<nb.nivel?b:(na.nivel>nb.nivel?a:null),
+      tipo:na.nivel<nb.nivel?'retoma':(na.nivel>nb.nivel?'anticipa':'paralelo')});
+  }
+  return out;})();
+function puentesDe(g){
+  const recibe=[],da=[],par=[],soloPre=[];
+  for(const p of PUENTES){
+    if(p.tipo==='paralelo'){if(p.en===g||p.etq===g)par.push(p);continue;}
+    if(p.hacia===g)recibe.push(p);else if(p.desde===g)da.push(p);
+  }
+  const ng=NODOF(g),con=new Set(PUENTES.filter(p=>p.en===g||p.etq===g).map(p=>p.en===g?p.etq:p.en));
+  for(const h of RAGS){if(h===g||con.has(h))continue;const nh=NODOF(h);if(!nh||!ng)continue;
+    if(ancestros(ng).has(nh.codigo))soloPre.push([h,'antes']);else if(ancestros(nh).has(ng.codigo))soloPre.push([h,'despues']);}
+  return {recibe,da,par,soloPre};
+}
+function puenteHTML(otro,ps){ // todos los puentes con un mismo RAG, en un bloque
+  const verbo=p=>p.tipo==='retoma'?'retoma':p.tipo==='anticipa'?'anticipa':'trabaja también';
+  return `<div class="pte" style="--c:${RAGC[otro]}"><button type="button" class="chip on" data-vernodo="${esc(DATA.rag[otro].nodo)}" style="--c:${RAGC[otro]}" title="Ver el NODO del ${otro}"><i class="hx"></i>${otro}</button>`+
+    ps.map(p=>{const n=byId.get(DATA.rag[p.en].nodo);return `<span class="note">${esc(n.nombre)} (N${n.nivel}) ${verbo(p)} el ${esc(p.etq)}:</span>
+    <ul>${p.ras.map(r=>`<li title="${esc(r.texto)}"><b>${esc(r.num)}</b> ${esc(clip(r.texto,95))}</li>`).join('')}</ul>`;}).join('')+'</div>';
+}
+function puentesSecc(g){
+  const {recibe,da,par,soloPre}=puentesDe(g);
+  const blk=(t,arr,otro)=>{const m=new Map();arr.forEach(p=>{const o=otro(p);m.has(o)||m.set(o,[]);m.get(o).push(p);});
+    return `<div class="sec" style="margin-top:9px">${t}</div>`+(m.size?[...m].sort((a,b)=>RAGS.indexOf(a[0])-RAGS.indexOf(b[0])).map(([o,ps])=>puenteHTML(o,ps)).join(''):'<div class="note">—</div>');};
+  let h=blk('Se alimenta de',recibe,p=>p.desde)+blk('Alimenta a',da,p=>p.hacia);
+  if(par.length)h+=blk('En el mismo semestre',par,p=>p.en===g?p.etq:p.en);
+  if(soloPre.length)h+=`<p class="note" style="margin-top:6px"><b>Solo orden de la malla:</b> ${soloPre.map(([h,w])=>`el NODO del ${h} va ${w==='antes'?'antes':'después'} en la cadena de prerrequisitos`).join('; ')}, pero ningún RA los une.</p>`;
+  return `<div class="sec" style="margin-top:12px">Cómo se conecta con otros RAG</div><p class="note">Un puente es un RA de un NODO que también trabaja otro RAG: el aprendizaje pasa de uno a otro. Pasa el mouse por un RA para leerlo completo.</p>`+h;
+}
+function puenteEntre(s,t){ // para el tooltip de una flecha entre dos NODOS
+  if(!s.nodo_de||!t.nodo_de)return '';
+  const ps=PUENTES.filter(p=>(p.en===s.nodo_de&&p.etq===t.nodo_de)||(p.en===t.nodo_de&&p.etq===s.nodo_de));
+  return ps.length?`Puente de aprendizaje ${s.nodo_de} → ${t.nodo_de}: `+ps.map(p=>p.ras.map(r=>r.num).join(', ')+' de '+shortName(byId.get(DATA.rag[p.en].nodo))).join('; ')
+    :'Solo orden de la malla: ningún RA une estos dos RAG';
+}
+
 /* ---------- panel lateral ---------- */
 const ragbox=document.getElementById('ragbox'),selbox=document.getElementById('selbox'),ayuda=document.getElementById('ayuda');
 ayuda.open=true;try{ayuda.open=localStorage.getItem('mapaAyuda')!=='0';}catch(_){}
@@ -668,7 +728,8 @@ function updatePanel(){
       ${r.evidencia?`<p class="note"><b>Evidencia:</b> ${esc(r.evidencia)}</p>`:''}
       <p>${['I','D','C'].map(f=>`<span class="bd ph" style="--c:${PHC[f]}"><b>${PHS[f]}</b> ${by(f).length}</span>`).join('')}</p>
       <p class="note">El color de cada curso indica si lo introduce, desarrolla o consolida; en azul, la cadena de prerrequisitos.</p>
-      <div class="sec">Cursos que aportan a ${esc(n.nodo_de)}</div>${L}</div>`;
+      ${puentesSecc(n.nodo_de)}
+      <div class="sec" style="margin-top:12px">Cursos que aportan a ${esc(n.nodo_de)}</div>${L}</div>`;
   }else if(g){
     const r=DATA.rag[g],n=byId.get(r.nodo);
     const cnt=f=>cursos.filter(c=>c.rag[g]===f).length,cntP=f=>cursos.filter(c=>!c.rag[g]&&c.prop[g]===f).length;
@@ -811,7 +872,7 @@ function edgeLabels(){gLbl.selectAll('*').remove();}
 const etip=document.createElement('div');etip.id='etip';etip.hidden=true;etip.setAttribute('role','tooltip');document.body.appendChild(etip);
 const FTX={I:'lo introduce',D:'lo desarrolla',C:'lo consolida'};
 function edgeInfo(k,e){
-  if(k==='pre')return ['#0a4f85','Prerrequisito',`${shortName(e.s)} → ${shortName(e.t)}`];
+  if(k==='pre'){const pb=puenteEntre(e.s,e.t);return ['#0a4f85','Prerrequisito',`${shortName(e.s)} → ${shortName(e.t)}`+(pb?'\n'+pb:'')];}
   if(k==='co')return ['#a85a00','Correquisito',`${shortName(e.s)} y ${shortName(e.t)}`];
   return [RAGC[e.rag],'Aporte al NODO del '+e.rag,`${shortName(e.s)} → ${shortName(e.t)}`+(FTX[e.fase]?` (${FTX[e.fase]})`:'')];
 }
@@ -821,7 +882,7 @@ function drawHits(){
     .on('mouseenter mousemove',(ev,[k,e])=>{
       if(!(e.op>.15)){etip.hidden=true;return;}
       const [c,t,d]=edgeInfo(k,e);etip.style.setProperty('--c',c);
-      etip.innerHTML=`<b>${esc(t)}</b><br>${esc(d)}`;etip.hidden=false;
+      etip.innerHTML=`<b>${esc(t)}</b><br>${esc(d).replace(/\n/g,'<br>')}`;etip.hidden=false;
       const x=Math.min(ev.clientX+14,innerWidth-etip.offsetWidth-8),y=Math.min(ev.clientY+14,innerHeight-etip.offsetHeight-8);
       etip.style.left=x+'px';etip.style.top=y+'px';
     })
