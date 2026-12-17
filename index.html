@@ -200,6 +200,13 @@ svg.zoomed .code{opacity:1}
 @keyframes pulse{0%{transform:scale(1);opacity:.65}100%{transform:scale(1.65);opacity:0}}
 .plq rect{fill:#fff;stroke-width:1.2}
 .plq text{font:700 10px var(--mono);text-anchor:middle;dominant-baseline:central;letter-spacing:.05em}
+.fr{cursor:pointer;transition:opacity .25s}
+.fr path{fill-opacity:.17;stroke:#d6458c;stroke-opacity:.35;transition:fill-opacity .2s}
+.fr.hi path,.fr:hover path{fill-opacity:.5;stroke-opacity:1}
+.fr text{font:700 12px var(--ui);fill:#7d1c4c;pointer-events:none}
+.ic{font:700 11px var(--ui);fill:#a82a68;text-anchor:middle;pointer-events:none;transition:opacity .25s}
+.it{font:700 13px var(--ui);fill:#a82a68;pointer-events:none}
+.it2{font:12px var(--ui);fill:var(--mut);pointer-events:none}
 .edge{fill:none;transition:opacity .25s ease,stroke-width .2s}
 .ehit{fill:none;stroke:transparent;stroke-width:10px;pointer-events:stroke;cursor:help}
 #etip{position:fixed;z-index:20;pointer-events:none;background:#fff;border:1.5px solid var(--c,#0b6aa2);border-radius:6px;padding:5px 9px;font-size:12px;line-height:1.35;box-shadow:0 4px 12px rgba(20,60,110,.18);max-width:320px}
@@ -257,6 +264,7 @@ svg.zoomed .code{opacity:1}
       <p><b>Hexágono con halo</b> = curso NODO, el punto de control donde se evalúa un RAG.</p>
       <p><span style="color:#1f6fa8">&#9654; Línea azul con flecha</span> prerrequisito · <span style="color:#c96f00">··⇄·· arco ámbar punteado</span> correquisito (se cursan en el mismo semestre) · línea de color RAG = aporte a un NODO.</p>
       <p><b>RAG y su NODO:</b> cada botón (o el de la ficha de un NODO) ilumina el NODO del RAG, su cadena de prerrequisitos y los cursos que aportan a su RAG. Esc, × o un clic en el fondo del mapa para salir.</p>
+      <p><b>Inglés:</b> cada franja rosada de la base arranca en su nivel y aporta a todos los cursos de ese nivel y de los siguientes. Pasa el mouse o toca una para verlos.</p>
       <p><b>Solo NODOS:</b> deja en pantalla los 8 cursos NODO y las líneas que los unen entre ellos.</p>
       <p><b>Optativa:</b> elige la línea arriba; la neurona cambia según los RAG a los que apunta esa línea.</p>
       <p><b>Glosario.</b> <b>RA</b> = resultado de aprendizaje del curso. <b>RAG</b> = resultado de aprendizaje del programa (lo que todo egresado debe lograr). <b>NODO</b> = curso punto de control donde se verifica el RAG; está en la fase de desarrollo, para corregir a tiempo. <b>Introduce / desarrolla / consolida</b> = primer contacto / profundiza / afianza e integra después del punto de control. <b>Nivel de Bloom</b> = nivel de exigencia del verbo.</p>
@@ -356,7 +364,9 @@ cursos.filter(c=>c.nodo).forEach(c=>{c.ragColor=RAGC[c.nodo_de];});
 /* ---------- layout ---------- */
 const COLW=150,SP=106;
 const compIdx=Object.fromEntries(COMP.map((c,i)=>[c.id,i]));
-const cols=d3.range(1,11).map(n=>cursos.filter(c=>c.nivel===n));
+const INGLES=cursos.filter(c=>/^Inglés\b/.test(c.nombre)).sort((a,b)=>a.nivel-b.nivel); /* van aparte, en la base escalonada */
+INGLES.forEach((c,i)=>{c.ing=i+1;});
+const cols=d3.range(1,11).map(n=>cursos.filter(c=>c.nivel===n&&!c.ing));
 cols.forEach(col=>{
   col.forEach(c=>{
     const ps=c.padres.filter(p=>p.y0!==undefined);
@@ -375,8 +385,10 @@ const sim=d3.forceSimulation(cursos)
   .force('c',d3.forceCollide(c=>c.R+17).strength(1)).stop();
 for(let i=0;i<300;i++)sim.tick();
 cursos.forEach(c=>{c.x=(c.nivel-1)*COLW;c.y=c.y0;}); /* posiciones fijas: el espaciado ya reserva lugar para la placa NODO y el nombre */
+const INGH=25,ingTop=d3.max(cursos.filter(c=>!c.ing),c=>c.y+c.R)+62;
+INGLES.forEach(c=>{c.y=ingTop+INGH*(INGLES.length-c.ing+.5);});
 const minX=-COLW/2-6,maxX=9*COLW+COLW/2+6;
-const bandTop=d3.min(cursos,c=>c.y-c.R)-78,bandBot=d3.max(cursos,c=>c.y+c.R)+56;
+const bandTop=d3.min(cursos,c=>c.y-c.R)-78,bandBot=ingTop+INGH*INGLES.length+10;
 
 /* ---------- SVG ---------- */
 const svg=d3.select(mapEl).append('svg')
@@ -406,18 +418,30 @@ RAGS.forEach(g=>defs.append('marker').attr('id','arw-'+g).attr('viewBox','0 0 10
   .append('path').attr('d','M0,1L10,5L0,9z').attr('fill',PHC[f]));
 const bgRect=svg.append('rect').attr('width','100%').attr('height','100%').attr('fill','transparent');
 const root=svg.append('g');
-const gBands=root.append('g'),gAp=root.append('g'),gCo=root.append('g'),gPre=root.append('g'),gPart=root.append('g').attr('pointer-events','none'),gHit=root.append('g'),gSolo=root.append('g').style('display','none'),gNodes=root.append('g'),gLbl=root.append('g').attr('pointer-events','none');
+const gBands=root.append('g'),gIng=root.append('g'),gAp=root.append('g'),gCo=root.append('g'),gPre=root.append('g'),gPart=root.append('g').attr('pointer-events','none'),gHit=root.append('g'),gSolo=root.append('g').style('display','none'),gNodes=root.append('g'),gLbl=root.append('g').attr('pointer-events','none');
 
 /* bandas y etiquetas de nivel */
-const lvlData=cols.map((col,i)=>({n:i+1,x:i*COLW,cnt:col.length,cr:d3.sum(col,c=>c.creditos)}));
+const lvlData=cols.map((_,i)=>cursos.filter(c=>c.nivel===i+1)).map((col,i)=>({n:i+1,x:i*COLW,cnt:col.length,cr:d3.sum(col,c=>c.creditos)}));
 const bands=gBands.selectAll('g').data(lvlData).join('g').attr('class','lvlg');
 bands.filter(d=>d.n%2===1).append('rect').attr('class','band').attr('x',d=>d.x-COLW/2).attr('y',bandTop).attr('width',COLW).attr('height',bandBot-bandTop);
 bands.append('text').attr('class','lvl').attr('x',d=>d.x).attr('y',bandTop+24).text(d=>'N'+d.n);
 bands.append('text').attr('class','lvs').attr('x',d=>d.x).attr('y',bandTop+40).text(d=>d.cnt+(d.cnt===1?' curso · ':' cursos · ')+d.cr+' cr');
 
+/* Inglés: cada franja arranca en su nivel y corre bajo todos los siguientes (en vez de una línea por curso) */
+const ROM=['I','II','III','IV','V','VI'];
+const ingRec=n=>{const k=INGLES.filter(c=>c.nivel<=n).length;return k?'Inglés I'+(k>1?' a '+ROM[k-1]:''):'';};
+const ingAporta=c=>cursos.filter(x=>!x.ing&&x.nivel>=c.nivel);
+const franjas=gIng.selectAll('g.fr').data(INGLES).join('g').attr('class','fr');
+franjas.append('path').attr('d',c=>{const a=c.y-INGH/2+2,b=c.y+INGH/2-2,x=maxX-18;return `M${c.x},${a}H${x}L${x+11},${c.y}L${x},${b}H${c.x}Z`;}).attr('fill',c=>c.color);
+franjas.append('text').attr('x',c=>c.x+c.R+9).attr('y',c=>c.y+4).text(c=>c.nombre+' →');
+const ingCol=gIng.selectAll('text.ic').data(lvlData).join('text').attr('class','ic').attr('x',d=>d.x).attr('y',ingTop-9).text(d=>'▲ '+ingRec(d.n));
+gIng.append('text').attr('class','it').attr('x',-COLW/2+6).attr('y',ingTop+18).text('Inglés, base de toda la carrera');
+gIng.append('text').attr('class','it2').attr('x',-COLW/2+6).attr('y',ingTop+36).text('Cada franja aporta a todos los cursos de su nivel y de los siguientes');
+
 /* aristas */
 function edgePath(e){
   const s=e.s,t=e.t;
+  if(s.ing&&t.ing)return `M${s.x},${s.y-s.R}V${t.y}H${t.x-t.R-3}`;
   if(e.kind==='co'){
     /* arco hacia la izquierda de la columna: no cruza los nombres; vértice central para el sello ⇄ */
     const dx=t.x-s.x,dy=t.y-s.y,L=Math.hypot(dx,dy)||1;let px=-dy/L,py=dx/L;
@@ -486,7 +510,7 @@ shape.each(function(d){
   }
   b.attr('class','body');
   (d.nodo?g.append('path').attr('d',hexPath(d.R)):g.append('circle').attr('r',d.R)).attr('class','phov').attr('fill','none').attr('fill-opacity',0).attr('pointer-events','none');
-  g.append('text').attr('class','code').attr('y',d.R+(d.nodo?15:14)).text(d.cod);
+  g.append('text').attr('class','code').attr('y',d.R+(d.nodo?15:14)).text(d.ing?'':d.cod);
   g.append('text').attr('class','nm');
   {const pb=g.append('g').attr('class','phb').attr('transform',`translate(${d.R*.72},${-d.R*.72-4})`).style('opacity',0);
    pb.append('rect').attr('rx',8).attr('height',16).attr('y',-8);pb.append('text').attr('x',7);}
@@ -601,9 +625,13 @@ function render(){
     if(S.matches&&!S.matches.has(c.codigo))fo=Math.min(fo,.2);
     c.fo=fo;
     c.op=ns?(ns.has(c.codigo)?fo:Math.min(fo,.08)):(chain&&!chain.all.has(c.codigo)?(lk.has(c.codigo)?Math.min(fo,.7):Math.min(fo,.12)):fo);
+    if(f&&!nv&&f.ing)c.op=c===f?1:(c.ing?.3:(c.nivel>=f.nivel?fo:Math.min(fo,.1)));
+    else if(f&&!nv&&c.ing&&c.nivel<=f.nivel)c.op=fo;
     if(S.solo)c.op=!c.nodo?0:(f&&f!==c&&!soloVecinos(f).has(c)?.2:1);
     c.delay=chain&&chain.dist.has(c.codigo)?chain.dist.get(c.codigo)*STEP:0;
   });
+  franjas.style('opacity',d=>d.op).classed('hi',d=>!!f&&!nv&&(f.ing?d===f:d.nivel<=f.nivel));
+  ingCol.style('opacity',d=>f&&!nv?((f.ing?d.n>=f.nivel:d.n===f.nivel)?1:.2):(nv?.3:1));
   nodeG.style('opacity',d=>d.op).style('transition-delay',d=>(reduce?0:d.delay)+'ms')
     .classed('focus',d=>d===f).classed('inchain',d=>!!chain&&d!==f&&chain.all.has(d.codigo))
     .classed('oculto',d=>S.solo&&!d.nodo)
@@ -634,6 +662,8 @@ function render(){
     let b=.22;
     if(rg)b=e.rag===rg?.9:.02;
     if(f&&(e.t===f||e.s===f))b=Math.max(b,.5);
+    if(f&&f.ing)b=.03;
+    if(e.s.ing&&!rg&&f!==e.t)b=0; /* el aporte de Inglés ya lo muestra su franja */
     e.hi=b>.3;
     e.op=S.ap?b:0;e.delay=0;
   });
@@ -660,6 +690,7 @@ function render(){
   [[selPre,'pre'],[selCo,'co'],[selAp,'ap']].forEach(([sel])=>{
     sel.style('opacity',e=>e.op).style('transition-delay',e=>(reduce?0:e.delay)+'ms').classed('hi',e=>e.hi);
   });
+  gHit.selectAll('path').style('pointer-events',([,e])=>e.op>.15?null:'none'); /* una línea oculta no debe capturar clics */
   candP=ePre.filter(e=>e.op>.25);
   candA=eAp.filter(e=>e.op>.25);
   if(S.solo){
@@ -698,6 +729,9 @@ function cardHTML(c,full){
    <dt>Componente</dt><dd><span class="sw" style="background:${comp.color}"></span>${esc(comp.nombre)}</dd>
    <dt>Prerrequisitos</dt><dd>${list(c.prerequisitos)}</dd>
    <dt>Correquisitos</dt><dd>${list(c.correquisitos)}</dd></dl>`;
+  if(c.ing){const A=ingAporta(c);h+=`<div class="sec">A qué cursos aporta</div><div>A los <b>${A.length}</b> cursos de su nivel y de los siguientes (N${c.nivel} a N10).</div>`;
+    if(full)h+=d3.range(c.nivel,11).map(n=>`<div class="note"><b>N${n}:</b> ${A.filter(x=>x.nivel===n).map(x=>esc(shortName(x))).join(', ')}</div>`).join('');}
+  else if(ingRec(c.nivel))h+=`<div class="sec">Base de idioma</div><div>Recibe el aporte de <b>${ingRec(c.nivel)}</b>.</div>`;
   const rk=Object.entries(c.rag),pk=Object.entries(c.prop).filter(([g])=>!c.rag[g]);
   h+=`<div class="sec">RAG que toca</div>`;
   h+=(rk.length||pk.length)?rk.map(([g,f])=>`<span class="bd" style="--c:${RAGC[g]}"><b>${g}</b> ·${PHC[f]?`<i class="pd" style="background:${PHC[f]}"></i>`:' '}${esc(PH[f]||f)}</span>`).join(''):'<div class="note">Ninguno</div>';
@@ -854,7 +888,7 @@ let barAntes=false; /* estado de la barra lateral antes de entrar */
 function ponSolo(on){
   if(S.solo===on)return;
   S.solo=on;parts.forEach(p=>p.el.remove());parts.length=0;
-  [gBands,gAp,gCo,gPre,gHit].forEach(g=>g.style('display',on?'none':null));gSolo.style('display',on?null:'none');
+  [gBands,gIng,gAp,gCo,gPre,gHit].forEach(g=>g.style('display',on?'none':null));gSolo.style('display',on?null:'none');
   stageEl.classList.toggle('solo',on);
   if(on){barAntes=barClosed;setBar(true,false);dibujaSolo(true);}
   else{
@@ -966,6 +1000,7 @@ const optBtns=LINEAS.map(([k,t])=>{
 });
 function paintName(g,d){
   const nm=g.select('.nm');nm.selectAll('tspan').remove();
+  if(d.ing)return; /* su nombre va en la franja */
   const L=wrap(shortName(d),22),y0=d.R+(d.nodo?16:15);
   L.forEach((l,i)=>nm.append('tspan').attr('x',0).attr('y',y0+i*12.5).text(l));
   g.select('.code').attr('y',y0+L.length*12.5+1);
@@ -1076,6 +1111,8 @@ function drawHits(){
 drawHits();
 
 /* interacción con nodos */
+franjas.on('pointerenter',(e,d)=>{S.hover=d;render();if(d!==S.sel)showTip(d);else clearTimeout(prevT);})
+  .on('pointerleave',()=>{S.hover=null;leaveTip();render();}).on('click',(e,d)=>{e.stopPropagation();pickNode(d);});
 nodeG.append('title');
 const pickNode=d=>{S.sel=S.sel===d?null:d;hideTip();if(S.sel&&barClosed&&!(S.solo&&soloV))setBar(false,!S.solo);updatePanel();render();edgeLabels(S.sel);if(S.solo)applyT(fitT(),true);};
 nodeG.on('pointerenter',(e,d)=>{S.hover=d;render();if(d!==S.sel)showTip(d);else clearTimeout(prevT);})
@@ -1122,6 +1159,7 @@ document.addEventListener('visibilitychange',()=>{document.hidden?stopParts():st
 
 /* ---------- animación de entrada ---------- */
 paintOpt();render();syncUI();updatePanel();
+applyT(fitT(),false); /* la leyenda ya está dibujada: ahora sí se conoce el alto real del mapa */
 try{if(localStorage.getItem('mapaBarra')==='1')setBar(true,false);}catch(_){}
 if(reduce){
   selPre.style('opacity',e=>e.op);selCo.style('opacity',e=>e.op);selAp.style('opacity',e=>e.op);
