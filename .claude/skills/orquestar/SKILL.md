@@ -33,10 +33,11 @@ Cuando salga un Haiku más nuevo, cambia `claude-haiku-5-5` aquí y en `Explore.
    - Si falta `Explore.md` o `programador.md`, créalo con la plantilla de abajo.
    - Si existe pero su `model:` no es el de la tabla, corrige solo esa línea.
    - No toques el resto de un archivo que ya existe.
-3. **Invocar.** Usa `subagent_type` igual al nombre del agente y pasa también
-   `model` con el ID de la tabla. Si el harness todavía no reconoce un agente
-   recién creado, usa `general-purpose` con `model: "claude-sonnet-5-6"` (código) o
-   `model: "claude-haiku-5-5"` (búsqueda) y pega en el prompt las reglas del agente.
+3. **Invocar.** Usa `subagent_type` igual al nombre del agente, sin pasar `model`:
+   el modelo lo pone el `model:` del archivo del agente. Si el harness todavía no
+   reconoce un agente recién creado, usa `general-purpose` con `model: "sonnet"`
+   (código) o `model: "haiku"` (búsqueda), que llevan al Sonnet y al Haiku más
+   nuevos, y pega en el prompt las reglas del agente.
 
 ### Plantilla `.claude/agents/Explore.md`
 
